@@ -87,7 +87,10 @@ body { font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif; background:
 
     <div class="card">
       <div class="count-badge" id="countBadge">오늘 스캔: 0건</div>
-      <div class="card-title">스캔 목록</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div class="card-title" style="margin-bottom:0;">스캔 목록</div>
+        <button onclick="loadTodayScans()" style="background:#7c3aed;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;">🔄 목록 새로고침</button>
+      </div>
       <div class="scan-list" id="scanList">
         <div class="empty-msg">아직 스캔한 송장이 없어요</div>
       </div>
@@ -278,7 +281,7 @@ function isToday(timeStr) {
 
 // ── 시트에서 오늘 스캔 목록 불러오기 (새로고침해도 복원) ──
 function loadTodayScans() {
-  fetch(APPS_URL + "?type=scans")
+  fetch(APPS_URL + "?type=scans&t=" + Date.now())   // 캐시 방지(항상 최신 시트)
     .then(function(res) { return res.json(); })
     .then(function(data) {
       var loaded = [];
@@ -505,7 +508,7 @@ function loadSentHistory() {
   var statusEl = document.getElementById("histStatus");
   var listEl = document.getElementById("histList");
   statusEl.textContent = "불러오는 중...";
-  fetch(APPS_URL + "?type=getHistory")
+  fetch(APPS_URL + "?type=getHistory&t=" + Date.now())
     .then(function(res) { return res.json(); })
     .then(function(data) {
       histLoaded = true;
