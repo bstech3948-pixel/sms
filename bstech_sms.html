@@ -408,8 +408,9 @@ function parseRecords(rows) {
     const invoice  = (r[COL_INVOICE]||"").trim();
     const items    = buildItemSummary(r);
     const source   = r[1].trim() === "school" ? "school" : "main";
+    const boxTracking = source === "school" ? (r[21]||"").trim() : "";  // 겨울학교 D열 박스송장
     if (!name && !tracking) continue;
-    parsed.push({name, memo, total, status, tracking, items, source, invoice});
+    parsed.push({name, memo, total, status, tracking, items, source, invoice, boxTracking});
   }
   return parsed;
 }
@@ -588,9 +589,11 @@ async function loadScanList(silent) {
         return trackingMatches(r.tracking, tracking);
       });
       // source 판정: 접수내역에서 찾았으면 그 source 우선 (시트 E열이 틀려도 접수내역 기준)
-      const isSchool = rec ? (rec.source === "school") : (source === "school");
+      // 박스송장(겨울학교 D열)이면 박스발송 안내문자 대상
+      const boxRec = rec ? null : records.find((r) => r.boxTracking && trackingMatches(r.boxTracking, tracking));
+      const isSchool = (rec || boxRec) ? ((rec || boxRec).source === "school") : (source === "school");
       const isSent = sentFlag === "발송완료" || sentTrackings.includes(tracking);
-      scanList.push({ time, tracking, record: rec || null, source: isSchool ? "school" : "main", sent: isSent, who: who });
+      scanList.push({ time, tracking, record: rec || boxRec || null, isBox: !!boxRec, source: isSchool ? "school" : "main", sent: isSent, who: who });
     }
     // 시트가 이미 최신순(위가 최신)으로 쌓이므로 그대로 사용
 
@@ -828,9 +831,12 @@ function buildMergedGroups() {
       return;
     }
     const name = s.record.name;
-    if (!groups[name]) {
-      groups[name] = {
+    const gkey = s.isBox ? name + " ::box" : name;  // 박스발송은 같은 학교라도 따로 묶음
+    const recItems = s.isBox ? "📦 박스발송" : s.record.items;
+    if (!groups[gkey]) {
+      groups[gkey] = {
         name: name,
+        isBox: !!s.isBox,
         trackings: [],
         items: [],
         trackWho: {},
@@ -842,12 +848,12 @@ function buildMergedGroups() {
         invoice: s.record.invoice || ""
       };
     }
-    groups[name].trackings.push(s.tracking);
-    groups[name].trackWho[s.tracking] = s.who || "";
-    if (s.record.items && !groups[name].items.includes(s.record.items)) {
-      groups[name].items.push(s.record.items);
+    groups[gkey].trackings.push(s.tracking);
+    groups[gkey].trackWho[s.tracking] = s.who || "";
+    if (recItems && !groups[gkey].items.includes(recItems)) {
+      groups[gkey].items.push(recItems);
     }
-    groups[name].indices.push(idx);
+    groups[gkey].indices.push(idx);
   });
   return Object.values(groups);
 }
@@ -856,6 +862,16 @@ function buildMergedMessage(group) {
   const allItems = group.items.join(", ");
   const trackingList = group.trackings.join("\n");
   const account = isKakaoAccount(group.invoice) ? ACCOUNT_KAKAO : ACCOUNT;
+
+  if (group.isBox) {
+    // 겨울학교 박스송장: 박스발송 안내 (품목·입금 안내 없음)
+    return "[(주)창성비에스] " + group.name + " 고객님\n" +
+      "박스가 발송되었습니다\n" +
+      "송장번호: " + trackingList + "\n\n" +
+      PROMO_LINE + "\n\n" +
+      "감사합니다\n" +
+      "문의: 010-7154-3948";
+  }
 
   if (group.source === "school") {
     // 학교접수: 입금계좌/금액 없이
@@ -934,7 +950,7 @@ function renderScanList() {
       '<div class="scan-row" style="display:block;" id="scanGroup'+gIdx+'">'+
         '<div style="display:flex; justify-content:space-between; align-items:center;">'+
           '<div class="scan-info">'+
-            '<div class="scan-no">'+esc(g.name)+(g.trackings.length>1?' <span style="background:#dbeafe;color:#1d4ed8;font-size:11px;padding:2px 6px;border-radius:10px;">'+g.trackings.length+'건</span>':'')+
+            '<div class="scan-no">'+esc(g.name)+(g.isBox?' <span style="background:#fef3c7;color:#b45309;font-size:11px;padding:2px 6px;border-radius:10px;">📦 박스발송</span>':'')+(g.trackings.length>1?' <span style="background:#dbeafe;color:#1d4ed8;font-size:11px;padding:2px 6px;border-radius:10px;">'+g.trackings.length+'건</span>':'')+
             '</div>'+
             '<div class="scan-time">송장: '+trackingHtml+'</div>'+
             '<div class="scan-match">✅ '+esc([...new Set(g.items)].join(", ")||"품목 없음")+'</div>'+
