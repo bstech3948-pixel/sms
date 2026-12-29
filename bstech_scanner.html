@@ -91,6 +91,8 @@ body { font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif; background:
         <div class="card-title" style="margin-bottom:0;">스캔 목록</div>
         <button onclick="loadTodayScans()" style="background:#7c3aed;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;">🔄 목록 새로고침</button>
       </div>
+      <input type="text" id="scanSearch" placeholder="🔍 상호·송장번호·품목·스캔한 사람 검색" style="width:100%;padding:10px;border:1px solid #e5e7eb;border-radius:8px;font-size:14px;font-family:inherit;margin-bottom:8px;box-sizing:border-box;">
+      <div id="scanSearchStatus" style="font-size:12px;color:#9ca3af;margin-bottom:8px;"></div>
       <div class="scan-list" id="scanList">
         <div class="empty-msg">아직 스캔한 송장이 없어요</div>
       </div>
@@ -314,19 +316,47 @@ function loadTodayScans() {
     });
 }
 
+// 스캔 목록 검색용 정규화 (공백·기호 제거, 소문자)
+function scanNorm(s) {
+  return String(s || "").replace(/[\s()（）\[\]{}·ㆍ\-_.,'"]/g, "").toLowerCase();
+}
+
 // ── 목록 렌더링 ──
 function renderList() {
   var list = document.getElementById("scanList");
+  var searchEl = document.getElementById("scanSearch");
+  var statusEl = document.getElementById("scanSearchStatus");
+  var rawQuery = searchEl ? searchEl.value : "";
+  var q = scanNorm(rawQuery);
+
   document.getElementById("countBadge").textContent = "오늘 스캔: " + scanHistory.length + "건";
   if (scanHistory.length === 0) {
+    if (statusEl) statusEl.textContent = "";
     list.innerHTML = '<div class="empty-msg">아직 스캔한 송장이 없어요</div>';
+    return;
+  }
+
+  // 검색어로 거르기 (상호·송장번호·품목·스캔한 사람)
+  var source = scanHistory;
+  if (q) {
+    source = scanHistory.filter(function(s) {
+      var hay = scanNorm(s.name) + " " + scanNorm(s.tracking) + " " +
+                scanNorm(s.items) + " " + scanNorm(s.who);
+      return hay.indexOf(q) >= 0;
+    });
+  }
+  if (statusEl) {
+    statusEl.textContent = q ? ("검색 '" + rawQuery + "' · " + source.length + "건") : "";
+  }
+  if (source.length === 0) {
+    list.innerHTML = '<div class="empty-msg">검색 결과가 없어요</div>';
     return;
   }
 
   // 같은 상호끼리 묶기 (상호명 없는 건은 송장별로 따로)
   var groups = [];       // 순서 유지용 배열
   var groupMap = {};     // 상호명 → groups 인덱스
-  scanHistory.forEach(function(s) {
+  source.forEach(function(s) {
     if (s.name) {
       // 상호명 있음 → 같은 상호로 묶기
       if (groupMap.hasOwnProperty(s.name)) {
@@ -596,6 +626,9 @@ function esc(s) {
 document.getElementById("histReloadBtn").addEventListener("click", loadSentHistory);
 document.getElementById("histSearch").addEventListener("input", function() {
   renderHistList(this.value);
+});
+document.getElementById("scanSearch").addEventListener("input", function() {
+  renderList();
 });
 </script>
 </body>
